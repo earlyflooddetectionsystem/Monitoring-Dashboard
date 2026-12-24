@@ -3,6 +3,72 @@ let sidebarOpen = false;
 const sidebar = document.getElementById("sidebar");
 let buttonValue = false;
 
+// ===================== POSKO BANJIR DKI =====================
+const poskoUrl = "https://poskobanjir.dsdadki.web.id/";
+const poskoRefreshInterval = 60_000;
+const poskoStatusLabels = {
+  "icon-normal.png": { label: "NORMAL", level: "normal" },
+  "icon-siaga1.png": { label: "SIAGA 1", level: "siaga1" },
+  "icon-siaga2.png": { label: "SIAGA 2", level: "siaga2" },
+  "icon-siaga2.gif": { label: "SIAGA 2", level: "siaga2" },
+  "icon-siaga3.png": { label: "SIAGA 3", level: "siaga3" },
+};
+
+async function ambilDataPosko() {
+  const syncStatusElement = document.getElementById("posko-sync-status");
+
+  try {
+    const response = await fetch(poskoUrl, { cache: "no-store" });
+    if (!response.ok) {
+      throw new Error(`Situs sumber merespons HTTP ${response.status}`);
+    }
+
+    const sourceHtml = await response.text();
+    const sourceDocument = new DOMParser().parseFromString(sourceHtml, "text/html");
+    const stationRow = Array.from(sourceDocument.querySelectorAll("tr")).find(
+      (row) => row.cells[1]?.textContent.trim() === "P.S. Angke Hulu 1"
+    );
+
+    if (!stationRow || stationRow.cells.length < 8) {
+      throw new Error("Data P.S. Angke Hulu 1 tidak ditemukan di situs sumber");
+    }
+
+    const height = stationRow.cells[3].textContent.trim();
+    const statusImage = stationRow.cells[7].querySelector("img");
+    const statusFilename = statusImage?.getAttribute("src")?.split("/").pop().toLowerCase();
+    const status = poskoStatusLabels[statusFilename];
+
+    if (!height || !status) {
+      throw new Error("Data tinggi air atau status siaga dari sumber tidak valid");
+    }
+
+    document.getElementById("posko-nama").textContent = stationRow.cells[1].textContent.trim();
+    document.getElementById("posko-tinggi").textContent = `${height} cm`;
+
+    const statusElement = document.getElementById("posko-status");
+    statusElement.textContent = status.label;
+    statusElement.dataset.level = status.level;
+
+    const sourceDate = stationRow.cells[5].textContent.trim();
+    const sourceTime = stationRow.cells[6].textContent.trim();
+    document.getElementById("posko-waktu-sumber").textContent =
+      `Waktu data sumber: ${sourceDate} ${sourceTime}`;
+    syncStatusElement.textContent =
+      `Disinkronkan ${new Date().toLocaleTimeString("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "Asia/Jakarta",
+      })} WIB · pembaruan otomatis tiap 1 menit`;
+  } catch (error) {
+    console.error("Gagal menyinkronkan data Posko Banjir:", error);
+    syncStatusElement.textContent = "Gagal menyinkronkan data. Mencoba lagi dalam 1 menit.";
+  } finally {
+    window.setTimeout(ambilDataPosko, poskoRefreshInterval);
+  }
+}
+
+ambilDataPosko();
+
 window.openSidebar = function () {
   if (!sidebarOpen) {
     sidebar.classList.add("sidebar-responsive");
